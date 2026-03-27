@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الأستاذ مايو لخضر - الإدارة والتقارير</title>
+    
+    <!-- المكتبات الخارجية -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #34495e;
+            --accent: #3498db;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --warning: #f1c40f;
+            --light: #f4f7f6;
+            --sms-color: #e67e22;
+            --excel-color: #1d6f42;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: var(--light);
+            margin: 0;
+            padding: 10px;
+            color: var(--primary);
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 20px auto;
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary);
+            border-bottom: 3px solid var(--accent);
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+        }
+
+        /* إدارة الأفواج */
+        .groups-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 10px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            background: #eee;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        .tab.active {
+            background: var(--accent);
+            color: white;
+        }
+
+        /* منطقة إدخال البيانات */
+        .input-card {
+            background: #f9f9f9;
+            border: 1px solid #ddd;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 25px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            align-items: flex-end;
+        }
+
+        .input-group { display: flex; flex-direction: column; gap: 8px; }
+        label { font-weight: bold; font-size: 14px; color: var(--secondary); }
+        input, select { padding: 12px; border-radius: 8px; border: 1px solid #ccc; font-size: 14px; outline: none; font-family: 'Cairo'; }
+
+        /* الأزرار */
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            font-family: 'Cairo';
+        }
+
+        .btn-add { background: var(--accent); color: white; }
+        .btn-pdf { background: var(--primary); color: white; }
+        .btn-excel { background: var(--excel-color); color: white; }
+        .btn-save { background: var(--success); color: white; width: 100%; margin-top: 10px; font-size: 16px; }
+        .btn-sms { background: var(--sms-color); color: white; padding: 5px 10px; }
+        .btn-danger { background: var(--danger); color: white; }
+
+        /* الجدول */
+        .table-container { overflow-x: auto; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; background: white; }
+        th, td { border: 1px solid #eee; padding: 12px; text-align: center; }
+        th { background-color: var(--primary); color: white; }
+
+        .status-container { display: flex; gap: 5px; justify-content: center; }
+        .btn-status { padding: 6px 12px; border: 1px solid #ccc; border-radius: 5px; cursor: pointer; font-family: 'Cairo'; font-weight: bold; background: #fff; }
+        .btn-present.active { background-color: var(--success); color: white; }
+        .btn-absent.active { background-color: var(--danger); color: white; }
+
+        .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; color: white; font-weight: bold; }
+        .badge-punish { background: var(--danger); }
+        .badge-warn { background: var(--warning); color: black; }
+        .badge-good { background: var(--success); }
+
+        /* تنسيق الوثيقة الرسمية (A4) - مخفي في الواجهة الرئيسية */
+        #document-canvas {
+            display: none; /* يظهر فقط عند التوليد */
+            width: 210mm;
+            min-height: 297mm;
+            margin: auto;
+            background: white;
+            padding: 50px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            border-top: 8px solid #2c3e50;
+            direction: rtl;
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            #document-canvas { display: block !important; box-shadow: none; border: none; }
+        }
+
+        /* تنسيق جدول التقرير داخل الـ PDF */
+        .doc-header { text-align: center; border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 30px; }
+        .doc-table { width: 100%; border-collapse: collapse; }
+        .doc-table th { background: #34495e; color: white; border: 1px solid #ddd; }
+        .doc-table td { border: 1px solid #ddd; padding: 8px; }
+        .footer-sigs { margin-top: 50px; display: flex; justify-content: space-between; }
+        .sig-box { border-top: 1px solid #000; width: 200px; text-align: center; padding-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container no-print">
+    <h1>نظام الأستاذ مايو لخضر لتسيير الأفواج</h1>
+
+    <!-- إدارة الأفواج -->
+    <div class="no-print">
+        <label>الأفواج الحالية:</label>
+        <div class="groups-tabs" id="groupsTabs"></div>
+        <div style="margin-bottom: 20px; display: flex; gap: 10px;">
+            <input type="text" id="newGroupName" placeholder="اسم الفوج الجديد..." style="flex-grow: 1;">
+            <button class="btn btn-add" onclick="addGroup()">+ إضافة فوج</button>
+        </div>
+    </div>
+
+    <hr>
+
+    <h2 id="currentGroupTitle" style="text-align: center; color: var(--accent);">يرجى اختيار فوج</h2>
+
+    <!-- قسم الأوامر -->
+    <div class="input-card no-print" id="inputSection" style="display: none;">
+        <div class="input-group">
+            <label>اسم الطالب</label>
+            <input type="text" id="studentName" placeholder="الاسم واللقب">
+        </div>
+        <div class="input-group">
+            <label>رقم هاتف الولي</label>
+            <input type="text" id="parentPhone" placeholder="06 / 07 / 05">
+        </div>
+        <button class="btn btn-add" onclick="addStudent()">+ إضافة طالب</button>
+        <button class="btn btn-excel" onclick="exportToExcel()">📁 تصدير Excel</button>
+        <button class="btn btn-pdf" onclick="generateProfessionalReport()">📄 التقرير الرسمي (PDF)</button>
+        <button class="btn btn-danger" onclick="deleteCurrentGroup()">حذف الفوج</button>
+    </div>
+
+    <div class="table-container">
+        <table id="attendanceTable">
+            <thead>
+                <tr>
+                    <th>اسم الطالب</th>
+                    <th>حالة الحضور</th>
+                    <th>الملاحظة</th>
+                    <th>الغيابات</th>
+                    <th class="no-print">إرسال SMS</th>
+                    <th class="no-print">إجراءات</th>
+                </tr>
+            </thead>
+            <tbody id="studentList"></tbody>
+        </table>
+    </div>
+
+    <button class="btn btn-save no-print" onclick="saveData()">💾 حفظ جميع البيانات</button>
+</div>
+
+<!-- حاوية توليد الـ PDF (مخفية) -->
+<div id="document-canvas"></div>
+
+<script>
+    let allData = JSON.parse(localStorage.getItem('mayo_v3_data')) || {};
+    let currentGroup = localStorage.getItem('mayo_current_group') || "";
+
+    function renderGroups() {
+        const tabs = document.getElementById('groupsTabs');
+        tabs.innerHTML = "";
+        Object.keys(allData).forEach(groupName => {
+            const btn = document.createElement('div');
+            btn.className = `tab ${groupName === currentGroup ? 'active' : ''}`;
+            btn.innerText = groupName;
+            btn.onclick = () => switchGroup(groupName);
+            tabs.appendChild(btn);
+        });
+    }
+
+    function addGroup() {
+        const name = document.getElementById('newGroupName').value.trim();
+        if (!name) return alert("أدخل اسم الفوج");
+        if (allData[name]) return alert("الفوج موجود");
+        allData[name] = [];
+        document.getElementById('newGroupName').value = "";
+        switchGroup(name);
+        saveData();
+    }
+
+    function switchGroup(name) {
+        currentGroup = name;
+        localStorage.setItem('mayo_current_group', name);
+        document.getElementById('currentGroupTitle').innerText = "فوج: " + name;
+        document.getElementById('inputSection').style.display = "grid";
+        renderGroups();
+        renderStudents();
+    }
+
+    function renderStudents() {
+        const list = document.getElementById('studentList');
+        list.innerHTML = "";
+        if (!currentGroup || !allData[currentGroup]) return;
+
+        allData[currentGroup].forEach((s, index) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><b>${s.name}</b></td>
+                <td>
+                    <div class="status-container">
+                        <button class="btn-status btn-present ${s.status === 'حاضر' ? 'active' : ''}" onclick="updateStatus(${index}, 'حاضر')">حاضر</button>
+                        <button class="btn-status btn-absent ${s.status === 'غائب' ? 'active' : ''}" onclick="updateStatus(${index}, 'غائب')">غائب</button>
+                    </div>
+                </td>
+                <td>
+                    <select class="no-print" onchange="updateRemark(${index}, this.value)">
+                        <option value="">--</option>
+                        <option value="عقوبة" ${s.remark === 'عقوبة' ? 'selected' : ''}>عقوبة</option>
+                        <option value="إنذار" ${s.remark === 'إنذار' ? 'selected' : ''}>إنذار</option>
+                        <option value="حسن" ${s.remark === 'حسن' ? 'selected' : ''}>حسن</option>
+                    </select>
+                    ${s.remark ? `<br><span class="badge ${getBadgeClass(s.remark)}">${s.remark}</span>` : ''}
+                </td>
+                <td><b style="color:red">${s.totalAbsences}</b></td>
+                <td class="no-print"><button class="btn btn-sms" onclick="sendSMS(${index})">✉️ SMS</button></td>
+                <td class="no-print">
+                    <button onclick="deleteStudent(${index})" style="border:none; background:none; cursor:pointer;">🗑️</button>
+                </td>
+            `;
+            list.appendChild(tr);
+        });
+    }
+
+    function addStudent() {
+        const name = document.getElementById('studentName').value;
+        const phone = document.getElementById('parentPhone').value;
+        if (!name) return alert("يرجى كتابة الاسم");
+        allData[currentGroup].push({ name, phone, status: 'حاضر', remark: '', totalAbsences: 0 });
+        document.getElementById('studentName').value = "";
+        document.getElementById('parentPhone').value = "";
+        saveData();
+    }
+
+    function updateStatus(index, val) {
+        const student = allData[currentGroup][index];
+        if (val === 'غائب' && student.status !== 'غائب') student.totalAbsences++;
+        student.status = val;
+        saveData();
+    }
+
+    function updateRemark(index, val) {
+        allData[currentGroup][index].remark = val;
+        saveData();
+    }
+
+    function getBadgeClass(remark) {
+        if (remark === 'عقوبة') return 'badge-punish';
+        if (remark === 'إنذار') return 'badge-warn';
+        if (remark === 'حسن') return 'badge-good';
+        return '';
+    }
+
+    function deleteStudent(index) {
+        if(confirm("حذف الطالب؟")) { allData[currentGroup].splice(index, 1); saveData(); }
+    }
+
+    function deleteCurrentGroup() {
+        if(confirm(`حذف فوج "${currentGroup}"؟`)) {
+            delete allData[currentGroup];
+            currentGroup = "";
+            saveData();
+            location.reload();
+        }
+    }
+
+    function saveData() {
+        localStorage.setItem('mayo_v3_data', JSON.stringify(allData));
+        renderGroups();
+        renderStudents();
+    }
+
+    function sendSMS(index) {
+        const s = allData[currentGroup][index];
+        const msg = `الأستاذ مايو لخضر: نعلمكم أن ابنكم(ة) ${s.name} في فوج ${currentGroup} حالته: ${s.status} ${s.remark ? '- ملاحظة: ' + s.remark : ''}.`;
+        if (s.phone) window.location.href = `sms:${s.phone}?body=${encodeURIComponent(msg)}`;
+        else alert("لا يوجد رقم هاتف!");
+    }
+
+    // --- وظائف التقرير والـ PDF المدمجة ---
+
+    function generateProfessionalReport() {
+        if (!currentGroup || allData[currentGroup].length === 0) return alert("الفوج فارغ!");
+
+        const canvas = document.getElementById('document-canvas');
+        canvas.style.display = "block";
+        canvas.innerHTML = `
+            <div class="doc-header">
+                <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <div style="text-align:right; font-size:12px;">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التربية الوطنية</div>
+                    <div style="font-weight:bold;">متابعة دروس الدعم والتقوية</div>
+                </div>
+                <h1 style="color: #2c3e50; margin:10px 0;">تقرير متابعة الفوج: ${currentGroup}</h1>
+                <p>تاريخ استخراج الوثيقة: ${new Date().toLocaleDateString('ar-DZ')}</p>
+            </div>
+
+            <div style="margin-bottom: 20px; border-right: 5px solid #2c3e50; padding-right: 15px; background: #f9f9f9; padding: 10px;">
+                <b>الأستاذ:</b> مايو لخضر <br>
+                <b>عدد الطلبة:</b> ${allData[currentGroup].length}
+            </div>
+
+            <table class="doc-table">
+                <thead>
+                    <tr>
+                        <th>اسم الطالب</th>
+                        <th>رقم الهاتف</th>
+                        <th>الحالة اليوم</th>
+                        <th>الملاحظة</th>
+                        <th>مجموع الغيابات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${allData[currentGroup].map(s => `
+                        <tr>
+                            <td>${s.name}</td>
+                            <td>${s.phone || '-'}</td>
+                            <td>${s.status}</td>
+                            <td>${s.remark || '-'}</td>
+                            <td>${s.totalAbsences}</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+
+            <div class="footer-sigs">
+                <div class="sig-box">ختم المؤسسة / الأستاذ</div>
+                <div class="sig-box">توقيع مفتش المادة</div>
+            </div>
+        `;
+
+        const opt = {
+            margin: 0.3,
+            filename: `تقرير_فوج_${currentGroup}.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+        };
+
+        html2pdf().set(opt).from(canvas).save().then(() => {
+            canvas.style.display = "none"; // إخفاء الحاوية بعد التحميل
+        });
+    }
+
+    function exportToExcel() {
+        if (!currentGroup || allData[currentGroup].length === 0) return alert("الفوج فارغ!");
+        const data = allData[currentGroup].map(s => ({
+            "اسم الطالب": s.name,
+            "الهاتف": s.phone,
+            "الحالة": s.status,
+            "الملاحظة": s.remark,
+            "الغيابات": s.totalAbsences
+        }));
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "التقرير");
+        XLSX.writeFile(wb, `فوج_${currentGroup}.xlsx`);
+    }
+
+    renderGroups();
+    if(currentGroup) switchGroup(currentGroup);
+</script>
+
+</body>
+</html>
